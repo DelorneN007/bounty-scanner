@@ -1,20 +1,22 @@
 import streamlit as st
 import requests
+import re
 
-st.set_page_config(page_title="API Bounty Scanner", page_icon="⚡", layout="centered")
+st.set_page_config(page_title="Sweet-Spot Bounty Hunter", page_icon="🎯", layout="centered")
 
-st.title("⚡ GitHub API Cash-Backed Bounty Scanner")
-st.write("Scan top repositories using official APIs and strict financial filters.")
+st.title("🎯 Sweet-Spot Bounty Hunter ($20 - $600)")
+st.write("Scanning top open-source repositories for fast, winnable tasks within your budget range.")
 
 TARGET_REPOS = [
-    "Significant-Gravitas/AutoGPT",
+    "tscircuit/tscircuit",
+    "tscircuit/dsn-converter",
     "langchain-ai/langchain",
     "onyx-dot-app/onyx",
     "crewaiinc/crewai"
 ]
 
-if st.button("Run API Bounty Scan", type="primary"):
-    st.info("Querying GitHub API for funded tasks...")
+if st.button("Run Sweet-Spot Scan", type="primary"):
+    st.info("Querying repositories and filtering by price and complexity...")
     
     valid_bounties = []
     headers = {}
@@ -22,7 +24,7 @@ if st.button("Run API Bounty Scan", type="primary"):
         headers["Authorization"] = f"Bearer {st.secrets['GITHUB_TOKEN']}"
 
     for repo in TARGET_REPOS:
-        api_url = f"https://api.github.com/repos/{repo}/issues?state=open&per_page=30"
+        api_url = f"https://api.github.com/repos/{repo}/issues?state=open&per_page=50"
         try:
             response = requests.get(api_url, headers=headers, timeout=10)
             if response.status_code == 200:
@@ -35,29 +37,18 @@ if st.button("Run API Bounty Scan", type="primary"):
                     body = issue.get("body") or ""
                     labels = [l["name"].lower() for l in issue.get("labels", [])]
                     
-                    has_dollar = "$" in title or "$" in body
-                    has_bounty_label = any(lbl in ["bounty", "paid", "grant", "algora", "polar"] for lbl in labels)
-                    is_discussion_proposal = any(keyword in title.lower() for keyword in ["proposal", "discussion", "clarification", "invitation"])
+                    text_to_search = f"{title} {body}"
                     
-                    if is_discussion_proposal or not (has_dollar or has_bounty_label):
+                    # Extract dollar values using regex (e.g., $50, $500)
+                    amounts = re.findall(r'\$\s*(\d{1,4})', text_to_search)
+                    
+                    # Determine if it has a bounty label or explicit price
+                    has_bounty_label = any(lbl in ["bounty", "paid", "algora", "polar"] for lbl in labels)
+                    
+                    if not amounts and not has_bounty_label:
                         continue
                         
-                    valid_bounties.append({
-                        "repo": repo,
-                        "title": title,
-                        "url": issue["html_url"],
-                        "updated": issue["updated_at"][:10]
-                    })
-        except Exception as e:
-            st.error(f"Error checking {repo}: {e}")
-
-    st.success(f"Scan Finished! Found {len(valid_bounties)} verified cash-backed bounties.")
-    
-    if not valid_bounties:
-        st.warning("No active cash-backed bounties found matching the current filters.")
-    
-    for b in valid_bounties:
-        with st.expander(f"[{b['repo']}] {b['title'][:60]}..."):
-            st.write(f"**Repository:** {b['repo']}")
-            st.write(f"**Last Updated:** {b['updated']}")
-            st.markdown(f"[Open Bounty Issue]({b['url']})")
+                    # Calculate estimated max amount found in text
+                    bounty_value = max([int(amt) for amt in amounts]) if amounts else 50 # Default estimation if labeled but no price parsed
+                    
+                    # Strict filter: Keep only items between $20 and $
