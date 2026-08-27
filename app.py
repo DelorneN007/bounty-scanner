@@ -7,7 +7,6 @@ st.set_page_config(page_title="Sweet-Spot Bounty Hunter", page_icon="🎯", layo
 st.title("🎯 Sweet-Spot Bounty Hunter ($20 - $600)")
 st.write("Scan any open-source repository for fast, winnable tasks within your exact budget range.")
 
-# Allow user to customize target repos directly from the UI or use defaults
 default_repos = "tscircuit/tscircuit\ntscircuit/dsn-converter\nlangchain-ai/langchain\nonyx-dot-app/onyx"
 repos_input = st.text_area("Target Repositories (one per line)", value=default_repos, height=100)
 
@@ -26,9 +25,13 @@ if st.button("Run Sweet-Spot Scan", type="primary"):
         st.info(f"Scanning {len(target_repos)} repository/repositories for bounties between ${min_price} and ${max_price}...")
         
         valid_bounties = []
-        headers = {}
+        headers = {"Accept": "application/vnd.github+json"}
+        
+        # Safely check for GitHub Token in Streamlit Secrets
         if "GITHUB_TOKEN" in st.secrets:
             headers["Authorization"] = f"Bearer {st.secrets['GITHUB_TOKEN']}"
+        else:
+            st.warning("⚠️ No `GITHUB_TOKEN` found in Streamlit Secrets. Unauthenticated scans may hit GitHub 403 Rate Limits.")
 
         for repo in target_repos:
             api_url = f"https://api.github.com/repos/{repo}/issues?state=open&per_page=50"
@@ -45,8 +48,6 @@ if st.button("Run Sweet-Spot Scan", type="primary"):
                         labels = [l["name"].lower() for l in issue.get("labels", [])]
                         
                         text_to_search = f"{title} {body}"
-                        
-                        # Extract dollar values using regex
                         amounts = re.findall(r'\$\s*(\d{1,4})', text_to_search)
                         has_bounty_label = any(lbl in ["bounty", "paid", "algora", "polar", "opire"] for lbl in labels)
                         
@@ -55,11 +56,9 @@ if st.button("Run Sweet-Spot Scan", type="primary"):
                             
                         bounty_value = max([int(amt) for amt in amounts]) if amounts else 50 
                         
-                        # Filter by user-defined budget range
                         if not (min_price <= bounty_value <= max_price):
                             continue
                         
-                        # Exclude massive architectural traps
                         heavy_keywords = ["rewrite", "architecture", "protocol", "overhaul", "wearos", "rcs", "migration"]
                         if any(kw in title.lower() for kw in heavy_keywords):
                             continue
@@ -72,14 +71,14 @@ if st.button("Run Sweet-Spot Scan", type="primary"):
                             "estimated_value": f"${bounty_value}" if amounts else "Labeled Bounty"
                         })
                 else:
-                    st.warning(f"Could not reach repository: `{repo}` (Status: {response.status_code})")
+                    st.error(f"GitHub API Error for `{repo}`: Status Code {response.status_code}. (Make sure your token is active and has correct permissions)")
             except Exception as e:
                 st.error(f"Error checking {repo}: {e}")
 
         st.success(f"Scan Finished! Found {len(valid_bounties)} winnable tasks.")
         
         if not valid_bounties:
-            st.info("No matching tasks found in these specific repositories right now. Try adding repos known to use Opire or Algora (e.g., Godot or smaller utility libraries) or widen your price range!")
+            st.info("No matching tasks found within this price range in these repositories right now.")
         
         for b in valid_bounties:
             with st.expander(f"[{b['repo']}] ({b['estimated_value']}) {b['title'][:55]}..."):
