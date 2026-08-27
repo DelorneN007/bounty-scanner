@@ -27,11 +27,10 @@ if st.button("Run Sweet-Spot Scan", type="primary"):
         valid_bounties = []
         headers = {"Accept": "application/vnd.github+json"}
         
-        # Safely check for GitHub Token in Streamlit Secrets
         if "GITHUB_TOKEN" in st.secrets:
             headers["Authorization"] = f"Bearer {st.secrets['GITHUB_TOKEN']}"
         else:
-            st.warning("⚠️ No `GITHUB_TOKEN` found in Streamlit Secrets. Unauthenticated scans may hit GitHub 403 Rate Limits.")
+            st.warning("⚠️ No `GITHUB_TOKEN` found in Streamlit Secrets.")
 
         for repo in target_repos:
             api_url = f"https://api.github.com/repos/{repo}/issues?state=open&per_page=50"
@@ -71,7 +70,7 @@ if st.button("Run Sweet-Spot Scan", type="primary"):
                             "estimated_value": f"${bounty_value}" if amounts else "Labeled Bounty"
                         })
                 else:
-                    st.error(f"GitHub API Error for `{repo}`: Status Code {response.status_code}. (Make sure your token is active and has correct permissions)")
+                    st.error(f"GitHub API Error for `{repo}`: Status Code {response.status_code}.")
             except Exception as e:
                 st.error(f"Error checking {repo}: {e}")
 
