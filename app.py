@@ -1,5 +1,4 @@
 import streamlit as st
-import sqlite3
 import requests
 
 st.set_page_config(page_title="API Bounty Scanner", page_icon="⚡", layout="centered")
@@ -19,7 +18,6 @@ if st.button("Run API Bounty Scan", type="primary"):
     
     valid_bounties = []
     headers = {}
-    # Optional: If you add your GITHUB_TOKEN to Streamlit Secrets, it uses it here automatically
     if "GITHUB_TOKEN" in st.secrets:
         headers["Authorization"] = f"Bearer {st.secrets['GITHUB_TOKEN']}"
 
@@ -55,8 +53,11 @@ if st.button("Run API Bounty Scan", type="primary"):
 
     st.success(f"Scan Finished! Found {len(valid_bounties)} verified cash-backed bounties.")
     
+    if not valid_bounties:
+        st.warning("No active cash-backed bounties found matching the current filters.")
+    
     for b in valid_bounties:
         with st.expander(f"[{b['repo']}] {b['title'][:60]}..."):
             st.write(f"**Repository:** {b['repo']}")
             st.write(f"**Last Updated:** {b['updated']}")
-            st.markdown(f"[Open Bounty Issue]({b['url'])")
+            st.markdown(f"[Open Bounty Issue]({b['url']})")
