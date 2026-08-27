@@ -1,12 +1,13 @@
 import streamlit as st
 import requests
 from bs4 import BeautifulSoup
+import re
 
 # Page Configuration
 st.set_page_config(page_title="Bounty & Product Link Extractor", page_icon="🔍", layout="centered")
 
 st.title("🔍 Link & Bounty Product Extractor")
-st.write("Paste your target product or issue links below (one per line) to parse and extract their details instantly.")
+st.write("Paste your target product or issue links below (one per line) to parse and extract their details and estimated bounties instantly.")
 
 # Text area for user input
 links_input = st.text_area(
@@ -40,10 +41,16 @@ if st.button("Extract Product Details", type="primary"):
                     meta_desc = soup.find("meta", property="og:description")
                     description = meta_desc["content"] if meta_desc else "No description available"
                     
+                    # Detect potential bounty amounts using regular expressions
+                    text_content = soup.get_text()
+                    bounty_matches = re.findall(r'\$\d+(?:,\d+)?', text_content)
+                    bounty_amount = bounty_matches[0] if bounty_matches else "No Bounty Tagged"
+                    
                     results.append({
                         "url": url,
                         "title": title,
                         "description": description,
+                        "bounty": bounty_amount,
                         "status": "Success"
                     })
                 else:
@@ -51,6 +58,7 @@ if st.button("Extract Product Details", type="primary"):
                         "url": url,
                         "title": "N/A",
                         "description": f"HTTP Error {response.status_code}",
+                        "bounty": "N/A",
                         "status": "Failed"
                     })
             except Exception as e:
@@ -58,6 +66,7 @@ if st.button("Extract Product Details", type="primary"):
                     "url": url,
                     "title": "N/A",
                     "description": str(e),
+                    "bounty": "N/A",
                     "status": "Error"
                 })
         
@@ -68,4 +77,5 @@ if st.button("Extract Product Details", type="primary"):
                 st.write(f"**URL:** {item['url']}")
                 st.write(f"**Status:** {item['status']}")
                 st.write(f"**Page Title:** {item['title']}")
+                st.write(f"**Estimated Bounty Detected:** {item['bounty']}")
                 st.write(f"**Description:** {item['description']}")
