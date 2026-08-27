@@ -3,13 +3,11 @@ import requests
 from bs4 import BeautifulSoup
 import re
 
-# Page Configuration
-st.set_page_config(page_title="Bounty & Product Link Extractor", page_icon="🔍", layout="centered")
+st.set_page_config(page_title="Bounty & Product Link Extractor", page_icon="🎯", layout="centered")
 
-st.title("🔍 Link & Bounty Product Extractor")
-st.write("Paste your target product or issue links below (one per line) to parse and extract their details and estimated bounties instantly.")
+st.title("🎯 Precision Bounty & Product Extractor")
+st.write("Extracting specific DOM elements, labels, and bounty identifiers from your target URLs.")
 
-# Text area for user input
 links_input = st.text_area(
     "Target URLs", 
     value="https://github.com/langchain-ai/langchain/issues",
@@ -17,14 +15,13 @@ links_input = st.text_area(
     help="Enter each URL on a new line."
 )
 
-# Execution Button
-if st.button("Extract Product Details", type="primary"):
+if st.button("Run Precision Scan", type="primary"):
     urls = [url.strip() for url in links_input.split("\n") if url.strip()]
     
     if not urls:
         st.warning("Please enter at least one valid URL.")
     else:
-        st.info(f"Processing {len(urls)} link(s)...")
+        st.info(f"Scanning {len(urls)} target(s) using DOM and pattern matching...")
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
         
         results = []
@@ -34,48 +31,49 @@ if st.button("Extract Product Details", type="primary"):
                 if response.status_code == 200:
                     soup = BeautifulSoup(response.text, 'html.parser')
                     
-                    # Extract page title
                     title = soup.title.string.strip() if soup.title else "No Title Found"
                     
-                    # Optional: Look for common metadata (like open graph description)
-                    meta_desc = soup.find("meta", property="og:description")
-                    description = meta_desc["content"] if meta_desc else "No description available"
+                    # Target specific GitHub label elements or badge classes
+                    # GitHub typically stores issue labels in specific span/a elements with class 'IssueLabel' or data-name
+                    labels = [tag.get_text().strip() for tag in soup.find_all(class_=re.compile("IssueLabel|label|badge", re.I))]
                     
-                    # Detect potential bounty amounts using regular expressions
-                    text_content = soup.get_text()
-                    bounty_matches = re.findall(r'\$\d+(?:,\d+)?', text_content)
-                    bounty_amount = bounty_matches[0] if bounty_matches else "No Bounty Tagged"
+                    # Expanded text content search across the whole page body and specific tags
+                    body_text = soup.get_text()
+                    
+                    # Search patterns for typical bounty formats (e.g., $500, USD 100, bounty: $50)
+                    bounty_patterns = r'(?:\$[\d,]+|USD\s*[\d,]+|bounty[:\s]*\$?[\d,]+)'
+                    bounty_matches = re.findall(bounty_patterns, body_text, re.IGNORECASE)
+                    
+                    detected_bounty = bounty_matches[0] if bounty_matches else "No Explicit Bounty Found"
                     
                     results.append({
                         "url": url,
                         "title": title,
-                        "description": description,
-                        "bounty": bounty_amount,
+                        "labels": list(set(labels)) if labels else ["No distinct labels found"],
+                        "bounty": detected_bounty,
                         "status": "Success"
                     })
                 else:
                     results.append({
                         "url": url,
                         "title": "N/A",
-                        "description": f"HTTP Error {response.status_code}",
+                        "labels": [],
                         "bounty": "N/A",
-                        "status": "Failed"
+                        "status": f"HTTP Error {response.status_code}"
                     })
             except Exception as e:
                 results.append({
                     "url": url,
                     "title": "N/A",
-                    "description": str(e),
+                    "labels": [],
                     "bounty": "N/A",
-                    "status": "Error"
+                    "status": f"Error: {str(e)}"
                 })
         
-        # Display Results
-        st.success("Extraction Complete!")
+        st.success("Precision Scan Complete!")
         for idx, item in enumerate(results, 1):
-            with st.expander(f"Result {idx}: {item['title'][:50]}..."):
+            with st.expander(f"Target {idx}: {item['title'][:45]}..."):
                 st.write(f"**URL:** {item['url']}")
                 st.write(f"**Status:** {item['status']}")
-                st.write(f"**Page Title:** {item['title']}")
-                st.write(f"**Estimated Bounty Detected:** {item['bounty']}")
-                st.write(f"**Description:** {item['description']}")
+                st.write(f"**Identified Bounty Value:** {item['bounty']}")
+                st.write(f"**Scraped Page Labels:** {', '.join(item['labels'][:10])}")
