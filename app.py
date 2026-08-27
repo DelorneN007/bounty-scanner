@@ -1,79 +1,62 @@
 import streamlit as st
+import sqlite3
 import requests
-from bs4 import BeautifulSoup
-import re
 
-st.set_page_config(page_title="Bounty & Product Link Extractor", page_icon="🎯", layout="centered")
+st.set_page_config(page_title="API Bounty Scanner", page_icon="⚡", layout="centered")
 
-st.title("🎯 Precision Bounty & Product Extractor")
-st.write("Extracting specific DOM elements, labels, and bounty identifiers from your target URLs.")
+st.title("⚡ GitHub API Cash-Backed Bounty Scanner")
+st.write("Scan top repositories using official APIs and strict financial filters.")
 
-links_input = st.text_area(
-    "Target URLs", 
-    value="https://github.com/langchain-ai/langchain/issues",
-    height=150,
-    help="Enter each URL on a new line."
-)
+TARGET_REPOS = [
+    "Significant-Gravitas/AutoGPT",
+    "langchain-ai/langchain",
+    "onyx-dot-app/onyx",
+    "crewaiinc/crewai"
+]
 
-if st.button("Run Precision Scan", type="primary"):
-    urls = [url.strip() for url in links_input.split("\n") if url.strip()]
+if st.button("Run API Bounty Scan", type="primary"):
+    st.info("Querying GitHub API for funded tasks...")
     
-    if not urls:
-        st.warning("Please enter at least one valid URL.")
-    else:
-        st.info(f"Scanning {len(urls)} target(s) using DOM and pattern matching...")
-        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-        
-        results = []
-        for url in urls:
-            try:
-                response = requests.get(url, headers=headers, timeout=10)
-                if response.status_code == 200:
-                    soup = BeautifulSoup(response.text, 'html.parser')
+    valid_bounties = []
+    headers = {}
+    # Optional: If you add your GITHUB_TOKEN to Streamlit Secrets, it uses it here automatically
+    if "GITHUB_TOKEN" in st.secrets:
+        headers["Authorization"] = f"Bearer {st.secrets['GITHUB_TOKEN']}"
+
+    for repo in TARGET_REPOS:
+        api_url = f"https://api.github.com/repos/{repo}/issues?state=open&per_page=30"
+        try:
+            response = requests.get(api_url, headers=headers, timeout=10)
+            if response.status_code == 200:
+                issues = response.json()
+                for issue in issues:
+                    if "pull_request" in issue:
+                        continue
                     
-                    title = soup.title.string.strip() if soup.title else "No Title Found"
+                    title = issue.get("title", "")
+                    body = issue.get("body") or ""
+                    labels = [l["name"].lower() for l in issue.get("labels", [])]
                     
-                    # Target specific GitHub label elements or badge classes
-                    # GitHub typically stores issue labels in specific span/a elements with class 'IssueLabel' or data-name
-                    labels = [tag.get_text().strip() for tag in soup.find_all(class_=re.compile("IssueLabel|label|badge", re.I))]
+                    has_dollar = "$" in title or "$" in body
+                    has_bounty_label = any(lbl in ["bounty", "paid", "grant", "algora", "polar"] for lbl in labels)
+                    is_discussion_proposal = any(keyword in title.lower() for keyword in ["proposal", "discussion", "clarification", "invitation"])
                     
-                    # Expanded text content search across the whole page body and specific tags
-                    body_text = soup.get_text()
-                    
-                    # Search patterns for typical bounty formats (e.g., $500, USD 100, bounty: $50)
-                    bounty_patterns = r'(?:\$[\d,]+|USD\s*[\d,]+|bounty[:\s]*\$?[\d,]+)'
-                    bounty_matches = re.findall(bounty_patterns, body_text, re.IGNORECASE)
-                    
-                    detected_bounty = bounty_matches[0] if bounty_matches else "No Explicit Bounty Found"
-                    
-                    results.append({
-                        "url": url,
+                    if is_discussion_proposal or not (has_dollar or has_bounty_label):
+                        continue
+                        
+                    valid_bounties.append({
+                        "repo": repo,
                         "title": title,
-                        "labels": list(set(labels)) if labels else ["No distinct labels found"],
-                        "bounty": detected_bounty,
-                        "status": "Success"
+                        "url": issue["html_url"],
+                        "updated": issue["updated_at"][:10]
                     })
-                else:
-                    results.append({
-                        "url": url,
-                        "title": "N/A",
-                        "labels": [],
-                        "bounty": "N/A",
-                        "status": f"HTTP Error {response.status_code}"
-                    })
-            except Exception as e:
-                results.append({
-                    "url": url,
-                    "title": "N/A",
-                    "labels": [],
-                    "bounty": "N/A",
-                    "status": f"Error: {str(e)}"
-                })
-        
-        st.success("Precision Scan Complete!")
-        for idx, item in enumerate(results, 1):
-            with st.expander(f"Target {idx}: {item['title'][:45]}..."):
-                st.write(f"**URL:** {item['url']}")
-                st.write(f"**Status:** {item['status']}")
-                st.write(f"**Identified Bounty Value:** {item['bounty']}")
-                st.write(f"**Scraped Page Labels:** {', '.join(item['labels'][:10])}")
+        except Exception as e:
+            st.error(f"Error checking {repo}: {e}")
+
+    st.success(f"Scan Finished! Found {len(valid_bounties)} verified cash-backed bounties.")
+    
+    for b in valid_bounties:
+        with st.expander(f"[{b['repo']}] {b['title'][:60]}..."):
+            st.write(f"**Repository:** {b['repo']}")
+            st.write(f"**Last Updated:** {b['updated']}")
+            st.markdown(f"[Open Bounty Issue]({b['url'])")
