@@ -51,4 +51,33 @@ if st.button("Run Sweet-Spot Scan", type="primary"):
                     # Calculate estimated max amount found in text
                     bounty_value = max([int(amt) for amt in amounts]) if amounts else 50 # Default estimation if labeled but no price parsed
                     
-                    # Strict filter: Keep only items between $20 and $
+                    # Strict filter: Keep only items between $20 and $600
+                    if not (20 <= bounty_value <= 600):
+                        continue
+                    
+                    # Exclude massive architectural traps
+                    heavy_keywords = ["rewrite", "architecture", "protocol", "overhaul", "wearos", "rcs", "migration"]
+                    if any(kw in title.lower() for kw in heavy_keywords):
+                        continue
+                        
+                    valid_bounties.append({
+                        "repo": repo,
+                        "title": title,
+                        "url": issue["html_url"],
+                        "updated": issue["updated_at"][:10],
+                        "estimated_value": f"${bounty_value}" if amounts else "Labeled Bounty"
+                    })
+        except Exception as e:
+            st.error(f"Error checking {repo}: {e}")
+
+    st.success(f"Scan Finished! Found {len(valid_bounties)} winnable tasks in your $20-$600 range.")
+    
+    if not valid_bounties:
+        st.warning("No tasks matched your precise budget range right now. Try expanding or adding more repos!")
+    
+    for b in valid_bounties:
+        with st.expander(f"[{b['repo']}] ({b['estimated_value']}) {b['title'][:55]}..."):
+            st.write(f"**Repository:** {b['repo']}")
+            st.write(f"**Estimated Payout:** {b['estimated_value']}")
+            st.write(f"**Last Updated:** {b['updated']}")
+            st.markdown(f"[Open Issue & Claim]({b['url']})")
